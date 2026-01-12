@@ -1,0 +1,67 @@
+その前に一度パソコンを閉じたので仮想環境を復活させる方法教えて
+
+了解です。これは毎回必要になる基本操作なので、正確に整理します。
+結論から言うと、作った仮想環境は消えていません。再度「有効化」するだけです。
+
+以下は Windows / PowerShell 前提です。
+
+1. プロジェクトフォルダへ移動
+
+まず、仮想環境を作ったフォルダに移動します。
+
+cd C:\Users\poaa_\Documents\tag_dqn
+
+
+※ ls して venv フォルダが見えればOKです。
+
+2. 仮想環境を有効化する（これだけで復活）
+
+次を実行します。
+
+.\venv\Scripts\Activate.ps1
+
+
+成功すると、プロンプトがこう変わります。
+
+(venv) PS C:\Users\poaa_\Documents\tag_dqn>
+
+
+この (venv) が 仮想環境が有効の印です。
+
+3. もし Activate.ps1 が実行できない場合
+
+PowerShellの実行ポリシーが原因のことがあります。その場合は 一度だけ以下を実行してください。
+
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+
+
+その後、もう一度：
+
+.\venv\Scripts\Activate.ps1
+
+4. 本当に正しい仮想環境か確認する（推奨）
+
+有効化後に：
+
+python --version
+pip --version
+
+
+tag_dqn\venv 配下を指していればOKです。
+
+さらにGPU版PyTorchが見えるか確認：
+
+python -c "import torch; print(torch.__version__); print(torch.cuda.is_available())"
+
+
+期待：
+
+2.9.1+cu126
+
+True
+
+5. 仮想環境を終了したいとき
+
+作業を終えるときは：
+
+deactivate

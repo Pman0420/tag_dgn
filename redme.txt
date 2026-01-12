@@ -1,0 +1,17 @@
+# Tag DQN (GPU vs CPU throughput)
+
+VecTagEnv を用いた DQN 学習のスループット比較（tips/sec）プロジェクト。
+
+## Files
+- main_gpu.py: GPU（cuda）優先・並列 num_envs=1024、一定時間学習して tips/sec を出力
+- main_cpu.py: CPU（cpu）・単純 num_envs=1、一定時間学習して tips/sec を出力
+- env_tag_vec.py: 環境
+- dqn.py: Qネット
+- replay_buffer.py: リプレイバッファ
+
+## Setup
+```bash
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+pip install -r requirements.txt

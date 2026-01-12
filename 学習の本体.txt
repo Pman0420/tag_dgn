@@ -1,0 +1,231 @@
+1) main.py（学習の本体）
+役割
+
+DQN学習ループを回して qnet.pth を作る
+
+途中経過として qnet_step_200000.pth などの チェックポイント保存をする
+
+学習後に簡易評価（catch_rate）も出す
+
+主要要素
+
+epsilon_by_step(step, ...)
+
+ε-greedy の ε をステップ数から決める関数
+
+学習初期は探索（ε大）、後半は活用（ε小）になるよう指数減衰
+
+choose_actions_batch(qnet, obs, epsilon)
+
+Qネットで Q値 (N,5) を計算し、ε-greedy で行動 (N,) を返す
+
+rand_actions：ランダム行動
+
+greedy：argmax(Q)
+
+mask：確率εでランダムにするスイッチ
+
+main()
+
+VecTagEnv(num_envs=1024, ...) を作る（GPU上で並列環境）
+
+qnet と target を用意（DQNのターゲットネット）
+
+ReplayBuffer に経験を貯める
+
+バッファが溜まったら
+
+q = qnet(s).gather(1,a)（Q(s,a)）
+
+target_q = r + (1-d)*gamma*max_a' Q_target(ns,a')（TDターゲット）
+
+smooth_l1_loss（Huber loss）
+
+定期的に target.load_state_dict(qnet.state_dict())
+
+最後に torch.save(qnet.state_dict(), "qnet.pth")
+
+2) env_tag_vec.py（鬼ごっこ環境・観測生成）
+役割
+
+**強化学習の「環境」**そのもの
+
+GPU Tensorで num_envs 個を並列に進め、学習を高速化する
+
+観測を 5次元 (x,y,dist,dx,dy) にして、方向性が分かるようにしている
+
+クラス：VecTagEnv
+__init__(...)
+
+盤面サイズ size
+
+最大ステップ max_steps
+
+報酬設計
+
+step_penalty：毎ステップのペナルティ（早く捕まえろ）
+
+catch_reward：捕獲報酬
+
+invalid_penalty：盤外へ出ようとした罰（停止ループ対策）
+
+dist_shaping：距離が縮んだらプラス、伸びたらマイナス
+
+状態
+
+self.chaser / self.runner：各環境の (x,y)
+
+self.steps：各環境の経過ステップ数
+
+reset(mask=None)
+
+環境の初期化
+
+mask=True の環境だけ部分的に初期化できる（並列環境で done のものだけリセットする用途）
+
+戻り値は obs_chaser()（鬼の観測）
+
+manhattan()
+
+鬼と逃げの マンハッタン距離 (abs(dx)+abs(dy))
+
+obs_chaser()
+
+観測ベクトルを作る（重要）
+
+出力：(N,5)
+
+x_norm, y_norm：鬼位置を 0..1 に正規化
+
+dist_norm：距離を 0..1 に正規化
+
+dx_norm, dy_norm：逃げが鬼から見てどっち方向か（-1..+1）
+
+Unity側はこの正規化を完全一致させないと挙動が崩れる
+
+_apply_action(pos, action)
+
+action を位置へ適用
+
+盤外なら invalid=True として位置を維持（clamp）
+
+「盤外に行けない」処理を環境側で一括実施
+
+step(action_chaser, action_runner)
+
+1ステップ進める
+
+報酬計算の流れ：
+
+step_penalty
+
+dist_shaping*(d_prev-d_next)
+
+invalid_penalty*invalidC
+
+捕獲なら catch_reward で上書き
+
+done 条件：
+
+捕獲（同マス）
+
+タイムアウト（max_steps）
+
+3) dqn.py（Qネットワーク定義）
+役割
+
+状態(5次元) → Q値(5行動) を返すニューラルネット
+
+Unity/ONNX出力時もこの構造が基準になる
+
+典型構造（あなたのログから推測できる形）
+
+QNet(in_dim=5, hidden=256, out_dim=5)
+
+forward(x) で self.net(x) を返す
+
+中身は Linear → ReLU → Linear → ReLU → Linear のような MLP
+
+注意点
+
+以前あなたが遭遇した size mismatch は、hiddenのサイズやin_dimが違うモデルをロードしたことが原因でした
+→ 学習・export・Unityの3者で in_dim=5、hidden=256、out_dim=5 を完全一致させる必要がある
+
+4) replay_buffer.py（経験の蓄積）
+役割
+
+DQNに必要な (s, a, r, s', done) を大量に貯めて、ランダムサンプルで学習安定化
+
+典型API
+
+ReplayBuffer(capacity, obs_dim)
+
+事前確保の配列を持つ実装が多い（高速）
+
+push_batch(s, a, r, ns, d)
+
+並列環境から一気に N 個を投入するための関数
+
+sample(batch_size)
+
+ランダムに batch を取り出す
+
+5) export_onnx.py（PyTorch → ONNX）
+役割
+
+学習済み qnet.pth を読み込み、Unity(Sentis)で動く qnet.onnx に変換する
+
+重要ポイント
+
+PyTorchのONNX exportは環境により
+
+qnet.onnx
+
+qnet.onnx.data
+の2ファイルが出ることがある
+→ Unityには 両方必要（.data は重み本体が外部ファイル化されたもの）
+
+エラーで出た onnxscript は、Torchの新しいexport系で必要になりやすい依存
+
+6) check_infer.py（Python上で推論の正当性確認）
+役割
+
+「モデルが本当に違いを持つか」「推論が壊れてないか」を 固定入力で比較するための検査用
+
+ログが意味していたもの
+
+found models:：指定フォルダにある .pth を列挙
+
+obs0/obs1/obs2:：固定の観測ベクトル
+
+q=[...]：その観測に対する Q値（5行動ぶん）
+
+action=：argmax(Q) の行動
+→ 学習が進むと、同じ観測に対して Q値分布や argmax が変わるので「差が出ている＝モデルが学習で変化している」を確認できる
+
+7) Unity側 ChaserSentis.cs（Sentis推論・移動制御）
+役割
+
+Unity上で
+
+現在の (cx,cy), (rx,ry) を取得
+
+Pythonと同じ正規化で観測(1,5)を作る
+
+Sentisで qnet.onnx 推論して Q値(5)を得る
+
+argmax(Q) の行動で chaser を1マス動かす
+
+catch なら停止・Rでリスタート
+
+注意点（挙動が同じに見える原因になりやすい）
+
+モデルが違っても、現状の環境（逃げが単純・壁なし・報酬が距離 shaping中心）だと “最適行動がほぼ同じ” になりがち
+
+つまり「差がない」可能性も普通にあります
+
+ただしあなたは debug_rollout.py で捕獲できているので、推論自体は壊れていない可能性が高いです
+
+定式化　　盤面のデザイン　どのモデルの使うか　　モデルのデザイン　（）
+時間コーディング　追い込んでいる
+

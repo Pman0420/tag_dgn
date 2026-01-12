@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+ENV/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Training artifacts
+*.pth
+*.pt
+*.onnx
+checkpoints/
+results/
+logs/
+runs/
+
+# Data (必要に応じて)
+*.csv
+*.npy
+*.npz
